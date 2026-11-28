@@ -21,10 +21,13 @@ before(async () => {
   clearSecretCache();
   db = openDb(':memory:');
   const fetchImpl = async (url, init) => {
-    if (String(url).startsWith('https://ai.test')) {
-      aiCalls.push({ url, init });
-      return { ok: true, status: 200, json: async () => ({ fields: { legalName: 'Should Not Override LLC', industry: 'Freight trucking', ein: '99-9999999' } }) };
-    }
+    try {
+      const u = new URL(String(url));
+      if (u.protocol === 'https:' && u.hostname === 'ai.test') {
+        aiCalls.push({ url, init });
+        return { ok: true, status: 200, json: async () => ({ fields: { legalName: 'Should Not Override LLC', industry: 'Freight trucking', ein: '99-9999999' } }) };
+      }
+    } catch { /* invalid URL, fall through */ }
     delivered.push({ url, event: init.headers['x-sde-event'], body: JSON.parse(init.body) });
     return { ok: true, status: 200 };
   };
