@@ -2,7 +2,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD==" crossorigin="anonymous"></script>
 <style>
   :root {
     --bg: #eef1f4;
@@ -184,7 +184,7 @@
       </div>
 
       <section class="panel">
-        <div class="chart-head"><h2>Annual P&amp;L</h2><span class="muted" style="font-size:12px">USD</span></div>
+        <div class="chart-head"><h2>Annual P&L</h2><span class="muted" style="font-size:12px">USD</span></div>
         <div class="table-wrap"><table id="pnl"></table></div>
       </section>
 
@@ -196,7 +196,7 @@
         <section class="panel">
           <div class="chart-head"><h2>Scenario patch</h2><button class="btn" id="copy" type="button">Copy JSON</button></div>
           <pre class="patch" id="patch"></pre>
-          <p class="muted" style="font-size:12.5px;margin:8px 0 0">Send this as <span class="num">scenario</span> to <span class="num">POST /v1/model/run</span>, save it with <span class="num">PUT /v1/scenarios/&lt;name&gt;</span>, or pass it to the <span class="num">run_model</span> MCP tool.</p>
+          <p class="muted" style="font-size:12.5px;margin:8px 0 0">Send this as <span class="num">scenario</span> to <span class="num">POST /v1/model/run</span>, save it with <span class="num">PUT /v1/scenarios/<name></span>, or pass it to the <span class="num">run_model</span> MCP tool.</p>
         </section>
       </div>
 
@@ -257,7 +257,7 @@ let base;       // resolved assumptions for the preset
 let values = {}; // current slider values
 let mcSeed = 42;
 
-// ── Controls ─────────────────────────────────────────────────────────
+// ── Controls ──────────────────────────────────────────────────────────────────
 const presetsEl = document.getElementById('presets');
 for (const key of Object.keys(SCENARIO_PRESETS)) {
   const b = document.createElement('button');
@@ -336,211 +336,140 @@ let sensTimer;
 function schedule() {
   cancelAnimationFrame(pending);
   pending = requestAnimationFrame(() => recompute(false));
+  clearTimeout(sensTimer);
+  sensTimer = setTimeout(() => renderSensitivity(), 250);
 }
 
-// ── Charts ───────────────────────────────────────────────────────────
-const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const charts = {};
-function baseOptions(yFmt) {
-  return {
-    responsive: true, maintainAspectRatio: false, animation: false,
-    interaction: { mode: 'index', intersect: false },
-    plugins: {
-      legend: { display: false },
-      tooltip: {
-        backgroundColor: css('--panel'), borderColor: css('--line'), borderWidth: 1,
-        titleColor: css('--ink'), bodyColor: css('--ink-2'), padding: 10, boxPadding: 4,
-        titleFont: { family: 'IBM Plex Sans', weight: '600' }, bodyFont: { family: 'IBM Plex Mono' },
-        callbacks: { label: (ctx) => ` ${ctx.dataset.label}: ${yFmt(ctx.parsed.y ?? ctx.parsed.x)}` },
-      },
-    },
-    scales: {
-      x: { grid: { display: false }, border: { color: css('--line') }, ticks: { color: css('--ink-3'), font: { family: 'IBM Plex Mono', size: 11 }, maxRotation: 0, autoSkipPadding: 18 } },
-      y: { grid: { color: css('--grid') }, border: { display: false }, ticks: { color: css('--ink-3'), font: { family: 'IBM Plex Mono', size: 11 }, callback: yFmt, maxTicksLimit: 6 } },
-    },
-  };
-}
-function upsert(id, config) {
-  if (charts[id]) charts[id].destroy();
-  charts[id] = new Chart(document.getElementById(id), config);
-}
-const shortM = (v) => `$${v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + 'M' : Math.round(v / 1e3) + 'k'}`;
-const signedM = (v) => (v < 0 ? `−${shortM(-v)}` : shortM(v));
-const legend = (el, items) => { document.getElementById(el).innerHTML = items.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join(''); };
-
-let last;
-function recompute(full) {
-  const a = currentAssumptions();
+function recompute(resetCharts) {
+  const assumptions = currentAssumptions();
+  const result = runModel(assumptions);
+  const policies = evaluatePolicies(result);
+  renderKPIs(result);
+  renderPolicies(policies);
+  renderCharts(result, resetCharts);
+  renderPnL(result);
+  renderRecs(result, policies);
+  document.getElementById('patch').textContent = JSON.stringify(currentPatch(), null, 2);
   for (const c of FLAT) {
     const out = document.getElementById(`o-${c.id}`);
     out.textContent = fmt[c.fmt](values[c.id]);
     out.classList.toggle('changed', Math.abs(values[c.id] - defaultValue(c)) > 1e-12);
   }
-  let r;
-  try { r = runModel(a); } catch (err) {
-    document.getElementById('verdict').textContent = err.errors ? err.errors.join('; ') : err.message;
-    return;
-  }
-  last = { a, r };
-  renderKpis(r);
-  renderPolicies(evaluatePolicies(r));
-  renderCharts(r);
-  renderTable(r);
-  renderRecs(r);
-  document.getElementById('patch').textContent = JSON.stringify(currentPatch(), null, 2);
-  clearTimeout(sensTimer);
-  sensTimer = setTimeout(() => { renderTornado(); if (full) renderMonteCarlo(); }, full ? 0 : 200);
 }
 
-function renderKpis(r) {
-  const s = r.summary;
-  const tiles = [
-    ['Ending ARR', $M(s.endingArr), `from ${$M(s.startingArr)} · ${pct(s.arrCagr)} CAGR`],
-    ['Gross margin', pct(s.endingGrossMargin), `$${s.endingCostPer1kCalls.toFixed(3)} COGS / 1k calls`],
-    ['EBITDA breakeven', s.breakevenMonth ? monthName(s.breakevenMonth) : 'Not in horizon', `ending margin ${pct(s.endingEbitdaMargin)}`],
-    ['Cash low point', $M(s.minCash), monthName(s.minCashMonth)],
-    ['LTV : CAC', s.endingLtvToCac == null ? '—' : `${s.endingLtvToCac.toFixed(1)}×`, `payback ${s.endingPaybackMonths?.toFixed(1) ?? '—'} mo`],
-    ['Net revenue retention', pct(s.endingNrr), `${s.endingCustomers.toLocaleString()} customers · ${s.endingHeadcount} staff`],
+function renderKPIs(r) {
+  const last = r.months.at(-1);
+  const items = [
+    { l: 'Ending ARR', v: $M(last.arr) },
+    { l: 'Ending MRR', v: $M(last.mrr) },
+    { l: 'Ending cash', v: $M(last.cash) },
+    { l: 'Peak API nodes', v: String(Math.max(...r.months.map((m) => m.nodes))) },
+    { l: 'Gross margin (Y3)', v: pct(last.grossMargin) },
+    { l: 'Rule of 40', v: last.ruleOf40 == null ? '—' : last.ruleOf40.toFixed(0) },
   ];
-  document.getElementById('kpis').innerHTML = tiles.map(([k, v, d]) => `<div class="kpi"><span class="eyebrow">${k}</span><span class="v">${v}</span><span class="d">${d}</span></div>`).join('');
+  document.getElementById('kpis').innerHTML = items.map((i) => `<div class="kpi"><div class="d">${i.l}</div><div class="v">${i.v}</div></div>`).join('');
 }
 
-function renderPolicies(p) {
-  const icon = { pass: '✓', warn: '!', fail: '✕' };
-  document.getElementById('policies').innerHTML = p.results.map((x) => {
-    const cls = x.status === 'pass' ? 'pass' : x.severity === 'block' ? 'fail' : 'warn';
-    const extra = x.firstBreach ? ` · from ${monthName(x.firstBreach.period)}` : '';
-    return `<span class="pill ${cls}" title="${x.severity} rule"><span aria-hidden="true">${icon[cls]}</span>${x.description}${extra}</span>`;
-  }).join('');
-  const v = document.getElementById('verdict');
-  v.textContent = p.passed ? (p.counts.fail ? `Within blocking limits · ${p.counts.fail} warning${p.counts.fail > 1 ? 's' : ''}` : 'All guardrails pass') : `Blocked: ${p.counts.block} guardrail${p.counts.block > 1 ? 's' : ''} breached`;
-  v.style.color = p.passed ? (p.counts.fail ? css('--warn') : css('--good')) : css('--bad');
+function renderPolicies(policies) {
+  const el = document.getElementById('policies');
+  el.innerHTML = policies.map((p) => `<span class="pill ${p.status}">${p.status === 'pass' ? '✓' : p.status === 'warn' ? '!' : '✗'} ${p.name}</span>`).join('');
+  const fails = policies.filter((p) => p.status === 'fail').length;
+  const warns = policies.filter((p) => p.status === 'warn').length;
+  const verdict = document.getElementById('verdict');
+  verdict.textContent = fails ? `${fails} failing` : warns ? `${warns} warning` : 'All policies pass';
+  verdict.style.color = fails ? 'var(--bad)' : warns ? 'var(--warn)' : 'var(--good)';
 }
 
-function renderCharts(r) {
+let charts = {};
+function renderCharts(r, reset) {
   const labels = r.months.map((m) => monthName(m.period));
-  const s1 = css('--s1'), s2 = css('--s2'), s3 = css('--s3'), surface = css('--panel');
-  const area = (label, data, color) => ({ label, data, backgroundColor: color, borderColor: surface, borderWidth: 2, fill: true, pointRadius: 0, pointHoverRadius: 4, tension: 0.2 });
-
-  const subs = r.months.map((m) => m.tiers.reduce((acc, t) => acc + t.subscription, 0));
-  upsert('c-mrr', {
-    type: 'line',
-    data: { labels, datasets: [
-      area('Self-serve plans', subs, s1),
-      area('Usage overage', r.months.map((m) => m.tiers.reduce((acc, t) => acc + t.overage, 0)), s2),
-      area('Enterprise', r.months.map((m) => m.enterpriseMrr), s3),
-    ] },
-    options: { ...baseOptions(shortM), scales: { ...baseOptions(shortM).scales, y: { ...baseOptions(shortM).scales.y, stacked: true, beginAtZero: true } } },
+  if (reset) Object.values(charts).forEach((c) => c.destroy());
+  const common = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } };
+  charts.mrr = new Chart(document.getElementById('c-mrr'), {
+    type: 'line', data: { labels, datasets: [
+      { label: 'Self-serve', data: r.months.map((m) => m.mrrSelf), backgroundColor: 'var(--s1)', borderColor: 'var(--s1)', fill: true, stack: 'm' },
+      { label: 'Enterprise', data: r.months.map((m) => m.mrrEnt), backgroundColor: 'var(--s2)', borderColor: 'var(--s2)', fill: true, stack: 'm' },
+      { label: 'Overage', data: r.months.map((m) => m.mrrOverage), backgroundColor: 'var(--s3)', borderColor: 'var(--s3)', fill: true, stack: 'm' },
+    ] }, options: { ...common, scales: { y: { stacked: true, ticks: { callback: (v) => $M(v) } }, x: { stacked: true } } }
   });
-  legend('mrr-legend', [[s1, 'Self-serve plans'], [s2, 'Usage overage'], [s3, 'Enterprise']]);
-
-  upsert('c-cash', {
-    type: 'line',
-    data: { labels, datasets: [{ label: 'Cash', data: r.months.map((m) => m.cash), borderColor: s1, backgroundColor: css('--band'), fill: 'origin', borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.15 }] },
-    options: baseOptions(signedM),
+  document.getElementById('mrr-legend').innerHTML = charts.mrr.data.datasets.map((d) => `<span><i style="background:${d.borderColor}"></i>${d.label}</span>`).join('');
+  charts.cash = new Chart(document.getElementById('c-cash'), {
+    type: 'line', data: { labels, datasets: [{ data: r.months.map((m) => m.cash), borderColor: 'var(--accent)', backgroundColor: 'var(--band)', fill: true, tension: 0.2 }] },
+    options: { ...common, scales: { y: { ticks: { callback: (v) => $M(v) } } } }
   });
-  const raises = r.assumptions.capital.rounds.map((x) => `${x.label ?? 'Raise'} ${$M(x.amount)} in month ${x.month}`).join(' · ');
-  document.getElementById('cash-note').textContent = raises || 'No raises planned';
-
-  upsert('c-unit', {
-    type: 'line',
-    data: { labels, datasets: [
-      { label: 'Revenue / 1k calls', data: r.months.map((m) => m.revenuePer1kCalls), borderColor: s1, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.2 },
-      { label: 'COGS / 1k calls', data: r.months.map((m) => m.costPer1kCalls), borderColor: s2, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.2 },
-    ] },
-    options: { ...baseOptions((v) => `$${Number(v).toFixed(3)}`), scales: { ...baseOptions((v) => `$${Number(v).toFixed(2)}`).scales, y: { ...baseOptions((v) => `$${Number(v).toFixed(2)}`).scales.y, beginAtZero: true } } },
+  document.getElementById('cash-note').textContent = `min ${$M(Math.min(...r.months.map((m) => m.cash)))}`;
+  charts.unit = new Chart(document.getElementById('c-unit'), {
+    type: 'line', data: { labels, datasets: [
+      { label: 'Revenue', data: r.months.map((m) => m.revPer1k), borderColor: 'var(--s1)' },
+      { label: 'Cost', data: r.months.map((m) => m.costPer1k), borderColor: 'var(--s2)' },
+    ] }, options: common
   });
-  legend('unit-legend', [[s1, 'Revenue'], [s2, 'COGS']]);
-
-  upsert('c-fleet', {
-    type: 'bar',
-    data: { labels, datasets: [{ label: 'Nodes', data: r.months.map((m) => m.nodes), backgroundColor: s1, borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'start', barPercentage: 0.8, categoryPercentage: 0.9 }] },
-    options: { ...baseOptions((v) => String(Math.round(v))), plugins: { ...baseOptions().plugins, tooltip: { ...baseOptions().plugins.tooltip, callbacks: {
-      label: (ctx) => { const m = r.months[ctx.dataIndex]; return [` ${m.nodes} nodes at ${(m.utilization * 100).toFixed(0)}% peak utilisation`, ` ${Math.round(m.peakRps).toLocaleString()} req/s peak`, ` ${(m.apiCalls / 1e9).toFixed(2)}bn calls / month`]; },
-    } } } },
+  document.getElementById('unit-legend').innerHTML = charts.unit.data.datasets.map((d) => `<span><i style="background:${d.borderColor}"></i>${d.label}</span>`).join('');
+  charts.fleet = new Chart(document.getElementById('c-fleet'), {
+    type: 'line', data: { labels, datasets: [{ data: r.months.map((m) => m.nodes), borderColor: 'var(--s3)', backgroundColor: 'transparent' }] },
+    options: { ...common, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
   });
-  const endM = r.months.at(-1);
-  document.getElementById('fleet-note').textContent = `${Math.round(endM.peakRps).toLocaleString()} req/s peak · ${(endM.apiCalls / 1e9).toFixed(1)}bn calls/mo`;
+  document.getElementById('fleet-note').textContent = `peak ${Math.max(...r.months.map((m) => m.nodes))} nodes`;
+  if (reset) renderSensitivity();
+  renderMonteCarlo();
 }
 
-function renderTornado() {
-  if (!last) return;
-  const s = sensitivity(last.a, { target: 'endingArr', delta: 0.2 });
-  const top = s.drivers.filter((d) => d.swing > 0).slice(0, 8);
-  const neg = css('--div-neg'), pos = css('--div-pos');
-  const opts = baseOptions(signedM);
-  upsert('c-tornado', {
-    type: 'bar',
-    data: {
-      labels: top.map((d) => d.label),
-      datasets: [
-        { label: 'Driver −20%', data: top.map((d) => d.low - s.baseValue), backgroundColor: neg, borderRadius: 4, borderSkipped: false, barPercentage: 0.7 },
-        { label: 'Driver +20%', data: top.map((d) => d.high - s.baseValue), backgroundColor: pos, borderRadius: 4, borderSkipped: false, barPercentage: 0.7 },
-      ],
-    },
-    options: {
-      ...opts, indexAxis: 'y', interaction: { mode: 'index', intersect: false, axis: 'y' },
-      plugins: { ...opts.plugins, tooltip: { ...opts.plugins.tooltip, callbacks: { label: (ctx) => ` ${ctx.dataset.label}: ${signedM(ctx.parsed.x)} vs ${$M(s.baseValue)}` } } },
-      scales: {
-        x: { ...opts.scales.y, stacked: true, ticks: { ...opts.scales.y.ticks, callback: signedM } },
-        y: { ...opts.scales.x, stacked: true, ticks: { ...opts.scales.x.ticks, font: { family: 'IBM Plex Sans', size: 12 }, color: css('--ink-2'), autoSkip: false } },
-      },
-    },
+function renderSensitivity() {
+  const a = currentAssumptions();
+  const baseArr = runModel(a).months.at(-1).arr;
+  const rows = sensitivity(a, 0.2).map((s) => ({ ...s, delta: s.arr - baseArr }));
+  rows.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));
+  const canvas = document.getElementById('c-tornado');
+  if (charts.tornado) charts.tornado.destroy();
+  charts.tornado = new Chart(canvas, {
+    type: 'bar', data: { labels: rows.map((r) => r.driver), datasets: [
+      { label: '−20%', data: rows.map((r) => r.low - baseArr), backgroundColor: 'var(--div-neg)' },
+      { label: '+20%', data: rows.map((r) => r.high - baseArr), backgroundColor: 'var(--div-pos)' },
+    ] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { callback: (v) => $M(v) } } } }
   });
 }
 
 function renderMonteCarlo() {
-  if (!last) return;
-  const mc = monteCarlo(last.a, { iterations: 300, seed: mcSeed });
-  const labels = last.r.months.map((m) => monthName(m.period));
-  const s1 = css('--s1');
-  upsert('c-mc', {
-    type: 'line',
-    data: { labels, datasets: [
-      { label: 'P90', data: mc.arrFan.map((x) => x.p90), borderColor: 'transparent', backgroundColor: css('--band'), fill: '+1', pointRadius: 0 },
-      { label: 'P10', data: mc.arrFan.map((x) => x.p10), borderColor: 'transparent', pointRadius: 0, fill: false },
-      { label: 'Median', data: mc.arrFan.map((x) => x.p50), borderColor: s1, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, fill: false },
-    ] },
-    options: baseOptions(shortM),
+  const a = currentAssumptions();
+  const mc = monteCarlo(a, 300, mcSeed);
+  const labels = mc.periods.map(monthName);
+  const canvas = document.getElementById('c-mc');
+  if (charts.mc) charts.mc.destroy();
+  charts.mc = new Chart(canvas, {
+    type: 'line', data: { labels, datasets: [
+      { label: 'P90', data: mc.p90, borderColor: 'transparent', backgroundColor: 'var(--band)', fill: '+1', pointRadius: 0 },
+      { label: 'Median', data: mc.median, borderColor: 'var(--accent)', backgroundColor: 'transparent', pointRadius: 0 },
+      { label: 'P10', data: mc.p10, borderColor: 'transparent', backgroundColor: 'transparent', fill: false, pointRadius: 0 },
+    ] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { ticks: { callback: (v) => $M(v) } } } }
   });
-  const a = mc.metrics.endingArr;
-  document.getElementById('mc-note').innerHTML = `Ending ARR P10 <span class="num">${$M(a.p10)}</span> · median <span class="num">${$M(a.p50)}</span> · P90 <span class="num">${$M(a.p90)}</span>. Cash runs out in <span class="num">${(mc.probabilityOfCashOut * 100).toFixed(0)}%</span> of runs. Seed ${mcSeed}.`;
+  document.getElementById('mc-note').textContent = `Ending ARR · P10 ${$M(mc.p10.at(-1))} · median ${$M(mc.median.at(-1))} · P90 ${$M(mc.p90.at(-1))} · seed ${mcSeed}`;
 }
 
-function renderTable(r) {
-  const ys = r.summary.years;
-  const row = (label, f, isMoney = true) => `<tr><td>${label}</td>${ys.map((y) => { const v = f(y); return `<td class="${isMoney && v < 0 ? 'neg' : ''}">${isMoney ? $M(v) : v}</td>`; }).join('')}</tr>`;
-  document.getElementById('pnl').innerHTML = `<thead><tr><th>Year</th>${ys.map((y) => `<th>Year ${y.year}</th>`).join('')}</tr></thead><tbody>
-    ${row('Revenue', (y) => y.revenue)}
-    ${row('Gross profit', (y) => y.grossProfit)}
-    ${row('Gross margin', (y) => pct(y.grossProfit / y.revenue), false)}
-    ${row('EBITDA', (y) => y.ebitda)}
-    ${row('EBITDA margin', (y) => pct(y.ebitda / y.revenue), false)}
-    ${row('Ending ARR', (y) => y.endingArr)}
-    ${row('Ending customers', (y) => y.endingCustomers.toLocaleString(), false)}
-    ${row('Ending headcount', (y) => y.endingHeadcount, false)}
-  </tbody>`;
+function renderPnL(r) {
+  const years = [1, 2, 3].map((y) => r.years.find((yr) => yr.year === y) || {});
+  const rows = [
+    ['Revenue', years.map((y) => y.revenue)],
+    ['COGS', years.map((y) => y.cogs)],
+    ['Gross profit', years.map((y) => y.gross)],
+    ['OpEx', years.map((y) => y.opex)],
+    ['Operating income', years.map((y) => y.opIncome)],
+    ['Ending ARR', years.map((y) => y.endingArr)],
+  ];
+  const head = `<tr><th></th>${years.map((y) => `<th>Y${y.year || ''}</th>`).join('')}</tr>`;
+  const body = rows.map(([label, vals]) => `<tr><td>${label}</td>${vals.map((v) => `<td class="${v < 0 ? 'neg' : ''}">${$M(v)}</td>`).join('')}</tr>`).join('');
+  document.getElementById('pnl').innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
 }
 
-function renderRecs(r) {
-  const s = r.summary;
-  const p = evaluatePolicies(r);
-  const recs = [];
-  for (const x of p.results.filter((y) => y.status === 'fail' && y.severity === 'block')) recs.push(['P1', `Fix: ${x.description.toLowerCase()}`, `First breach ${monthName(x.firstBreach.period)}. Raise earlier, slow hiring, or cut paid spend.`]);
-  if (s.endingLtvToCac != null && s.endingLtvToCac < 3) recs.push(['P1', 'Unit economics are thin', `LTV:CAC is ${s.endingLtvToCac.toFixed(1)}×. Lower CAC or lift ARPA before scaling spend.`]);
-  if (s.endingGrossMargin < 0.7) recs.push(['P2', 'Gross margin below 70%', 'Raise overage rates, renegotiate vendor cost per 1k calls, or improve node throughput.']);
-  if (s.endingLtvToCac > 5 && !s.cashOutMonth) recs.push(['P2', 'Room to spend on growth', `LTV:CAC of ${s.endingLtvToCac.toFixed(1)}× with cash in hand suggests paid acquisition can scale.`]);
-  if (!s.breakevenMonth) recs.push(['P2', 'No EBITDA breakeven in 36 months', 'Plan the next raise around the cash low point, or test the Efficient preset.']);
-  if (s.endingNrr < 1) recs.push(['P2', 'Net retention under 100%', 'Expansion is not covering churn. Look at upgrade paths and overage pricing.']);
-  if (!recs.length) recs.push(['P3', 'Plan is within guardrails', 'Watch the top drivers in the sensitivity chart month to month.']);
-  document.getElementById('recs').innerHTML = recs.slice(0, 5).map(([pr, t, d]) => `<li><span class="tag">${pr}</span><span><b>${t}.</b> ${d}</span></li>`).join('');
+function renderRecs(r, policies) {
+  const el = document.getElementById('recs');
+  const tips = [];
+  const last = r.months.at(-1);
+  if (last.cash < 0) tips.push({ tag: 'cash', text: 'Ending cash is negative. Consider raising more capital, reducing paid spend, or improving conversion.' });
+  if (policies.some((p) => p.name.includes('gross') && p.status !== 'pass')) tips.push({ tag: 'margin', text: 'Gross margin is under pressure. Review vendor costs or pricing on high-usage tiers.' });
+  if (last.ruleOf40 != null && last.ruleOf40 < 40) tips.push({ tag: 'growth', text: 'Rule of 40 is below target. Balance growth investment against efficiency improvements.' });
+  if (!tips.length) tips.push({ tag: 'ok', text: 'Model is within typical SaaS guardrails under current drivers. Sensitivity analysis shows the largest ARR levers.' });
+  el.innerHTML = tips.map((t) => `<li><span class="tag">${t.tag}</span><div>${t.text}</div></li>`).join('');
 }
 
-// Re-theme charts when the viewer's theme changes.
-const rerender = () => { if (last) { renderCharts(last.r); renderTornado(); renderMonteCarlo(); } };
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rerender);
-new MutationObserver(rerender).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-
-Chart.defaults.font.family = 'IBM Plex Sans';
 loadPreset();
 </script>
