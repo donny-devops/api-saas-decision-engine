@@ -9,7 +9,7 @@
 // Allow a known false positive by adding `secret-scan:allow` on the same line.
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { openSync, fstatSync, readFileSync, closeSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const RULES = [
@@ -60,10 +60,20 @@ const findings = [];
 
 for (const f of files) {
   let text;
+  let fd;
   try {
-    if (statSync(f).size > 2_000_000) continue;
-    text = readFileSync(f, 'utf8');
+    fd = openSync(f, 'r');
+    const stats = fstatSync(fd);
+    if (stats.size > 2_000_000) {
+      closeSync(fd);
+      continue;
+    }
+    text = readFileSync(fd, 'utf8');
+    closeSync(fd);
   } catch {
+    if (fd !== undefined) {
+      try { closeSync(fd); } catch {}
+    }
     continue;
   }
 
