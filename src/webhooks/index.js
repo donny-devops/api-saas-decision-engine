@@ -16,9 +16,30 @@ export const EVENTS = [
 const PRIVATE_HOST = /^(localhost|.*\.local|.*\.internal)$/i;
 const BLOCKED_HOSTS = new Set(['metadata.google.internal', 'metadata.google.com', 'instance-data']);
 
+// 0/8, 10/8, 127/8, 169.254/16 (link-local + cloud metadata), 172.16/12,
+// 192.168/16, 100.64/10 (CGNAT; some clouds put metadata here), 224/3
+// (multicast + reserved).
+const PRIVATE_V4 = /^(0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|22[4-9]\.|2[3-5]\d\.)/;
+
+/** IPv4 embedded in an IPv4-mapped/compatible IPv6 address (`::ffff:7f00:1`, `::ffff:127.0.0.1`). */
+function embeddedIpv4(v6) {
+  const m = /^::(?:ffff:)?(?:([0-9a-f]{1,4}):([0-9a-f]{1,4})|(\d{1,3}(?:\.\d{1,3}){3}))$/.exec(v6);
+  if (!m) return null;
+  if (m[3]) return m[3];
+  const hi = parseInt(m[1], 16);
+  const lo = parseInt(m[2], 16);
+  return [hi >> 8, hi & 255, lo >> 8, lo & 255].join('.');
+}
+
 function isPrivateIp(host) {
-  if (!isIP(host)) return false;
-  return /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.)/.test(host) || host === '::1' || /^f[cd]/i.test(host);
+  const version = isIP(host);
+  if (version === 4) return PRIVATE_V4.test(host);
+  if (version !== 6) return false;
+  const h = host.toLowerCase();
+  // unspecified, loopback, unique-local fc00::/7, link-local fe80::/10, multicast ff00::/8
+  if (h === '::' || h === '::1' || /^(f[cd]|fe[89ab]|ff)/.test(h)) return true;
+  const v4 = embeddedIpv4(h);
+  return v4 !== null && PRIVATE_V4.test(v4);
 }
 
 function badRequest(message) {
