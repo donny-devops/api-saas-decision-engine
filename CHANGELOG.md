@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Security
 - Webhook SSRF guard now also blocks IPv4-mapped/compatible IPv6 (`[::ffff:127.0.0.1]`), IPv6 unspecified, link-local and multicast addresses, CGNAT `100.64.0.0/10` and IPv4 multicast/reserved ranges
 - A malformed percent-escape in a path parameter returns `400` instead of an unhandled `500`
+- The guard also unwraps IPv4-translated (`::ffff:0:a.b.c.d`), NAT64 (`64:ff9b::/96`) and single-hextet compatible (`[::101]`) forms, and stored webhook URLs are re-checked before every delivery
 
 ## [0.1.0] - 2026-11-25
 
