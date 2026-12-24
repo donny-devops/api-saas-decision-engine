@@ -31,7 +31,7 @@ volume, and issues in third-party services we call (Slack, Resend, Vault).
 | Rate limiting | Token bucket per key / IP |
 | Secrets | Pluggable secrets manager (Docker/K8s secret files, Vault KV v2, env); nothing reads credentials from code |
 | Data at rest | Webhook signing secrets encrypted with AES-256-GCM (`DATA_ENCRYPTION_KEY`) |
-| Webhooks | HMAC-SHA256 signatures with timestamp (replay window 5 min); SSRF guard blocks private/link-local targets |
+| Webhooks | HMAC-SHA256 signatures with timestamp (replay window 5 min); SSRF guard blocks private, loopback, link-local, CGNAT and IPv4-mapped IPv6 targets (IP literals; hostnames are not resolved) |
 | Inbound hooks | Mailhook shared token + sender allowlist; GitHub hook `X-Hub-Signature-256` verification |
 | HTTP | Body size limit, strict CSP, `nosniff`, `X-Frame-Options: DENY`, HSTS in production, CORS allowlist |
 | Logging | Credential redaction before any log line |

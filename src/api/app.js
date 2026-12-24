@@ -383,7 +383,7 @@ export function createApp({ db, fetchImpl, pipelines = loadPipelines(), limiter 
       if (rawBody) {
         try { body = JSON.parse(rawBody); } catch { throw new HttpError(400, 'Body must be valid JSON'); }
       }
-      const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
+      const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeParam(m[i + 1])]));
       const out = await r.handler({ req, params, query: url.searchParams, body: body ?? {}, rawBody, headers: req.headers, principal, baseUrl });
 
       if (out?.file) return send(res, 200, out.content, out.type);
@@ -406,6 +406,12 @@ export function createApp({ db, fetchImpl, pipelines = loadPipelines(), limiter 
   }
 
   return { handle, mesh, master, webhooks, commerce, credit, pipelines, pipelineCtx };
+}
+
+// A malformed escape such as `%E0%A4%A` makes decodeURIComponent throw a
+// URIError, which would otherwise surface as a 500.
+function decodeParam(value) {
+  try { return decodeURIComponent(value); } catch { throw new HttpError(400, 'Malformed percent-encoding in URL path'); }
 }
 
 function file(path, type) {
