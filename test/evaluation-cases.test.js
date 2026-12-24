@@ -27,7 +27,7 @@ test('startup_basic_api case has required shape', () => {
 test('all evaluation cases have case, inputs and expected', () => {
   for (const c of cases) {
     assert.equal(typeof c.case, 'string');
-    assert.equal(typeof c.inputs, 'object');
-    assert.equal(typeof c.expected, 'object');
+    assert.ok(c.inputs !== null && typeof c.inputs === 'object' && !Array.isArray(c.inputs));
+    assert.ok(c.expected !== null && typeof c.expected === 'object' && !Array.isArray(c.expected));
   }
 });
