@@ -17,7 +17,7 @@ It simulates revenue, cost structure, headcount, cash, and scalability **month b
 **Zero npm dependencies.** Node ≥ 22.5 is the only requirement.
 
 ```bash
-npm test          # 45 tests
+npm test          # 85 tests
 npm start         # API + dashboard → http://localhost:8787
 npm run seed      # local admin/read API keys → .env.local
 ```
@@ -69,7 +69,7 @@ node src/cli/index.js pipeline nightly-forecast
 |---|---|
 | **Dashboard** | `GET /` runs the engine in the browser with live drivers, charts, guardrails, and a copyable scenario patch |
 | **HTTP API** | [`docs/openapi.yaml`](docs/openapi.yaml) (OpenAPI 3.1): model, scenarios, rulesets, runs, pipelines, agents, commerce, business credit, webhooks |
-| **MCP server** | `node src/mcp/server.js` (registered in [`.mcp.json`](.mcp.json)); 9 tools and 5 resources |
+| **MCP server** | `node src/mcp/server.js` (registered in [`.mcp.json`](.mcp.json)); 11 tools and 7 resources |
 | **A2A** | `/.well-known/agent.json` and `POST /a2a` (`message/send`, `tasks/get`) |
 | **Webhooks** | Outbound HMAC-signed events; inbound GitHub push trigger |
 | **Mailhooks** | Email `run bull`, `compare base, bear`, `ask …` or `pipeline board-pack` to the inbound endpoint |
