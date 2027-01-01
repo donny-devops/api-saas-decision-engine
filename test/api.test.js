@@ -63,6 +63,22 @@ test('auth: 401 without key, 403 on insufficient scope', async () => {
   assert.equal((await call('POST', '/v1/model/run', { key: 'sde_live_bogus', body: {} })).status, 401);
 });
 
+test('auth: prefix-indexed lookup resolves keys among many and rejects unknown tokens', async () => {
+  const { openDb } = await import('../src/db/index.js');
+  const { authenticate, createApiKey: makeKey } = await import('../src/api/auth.js');
+  const db = openDb(':memory:');
+  const made = Array.from({ length: 20 }, (_, i) => makeKey(db, { name: `k${i}`, scope: 'read' }));
+  for (const k of made) {
+    const principal = await authenticate(db, `Bearer ${k.key}`);
+    assert.ok(principal, `expected auth to succeed for ${k.name}`);
+    assert.equal(principal.name, k.name);
+  }
+  assert.equal(await authenticate(db, 'Bearer sde_live_nonexistenttoken123'), null);
+  assert.equal(await authenticate(db, 'Bearer sde_test_short'), null);
+  assert.equal(await authenticate(db, ''), null);
+  db.close();
+});
+
 test('run model, validation errors, and run history', async () => {
   const ok = await call('POST', '/v1/model/run', { key: keys.read, body: { scenario: 'bull' } });
   assert.equal(ok.status, 200);
