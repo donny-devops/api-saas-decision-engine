@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API SaaS Decision Engine
-  version: 0.1.0
+  version: 0.2.0
   summary: Driver-based financial model, scenario analysis, agents and pipelines for API-based SaaS.
   description: |
     Simulates revenue, cost structure and scalability of a usage-priced API business.

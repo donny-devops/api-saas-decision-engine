@@ -117,7 +117,7 @@ export async function handleMessage(msg) {
   const fail = (code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
   switch (method) {
     case 'initialize':
-      return ok({ protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {}, resources: {} }, serverInfo: { name: 'api-saas-decision-engine', version: '0.1.0' } });
+      return ok({ protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {}, resources: {} }, serverInfo: { name: 'api-saas-decision-engine', version: '0.2.0' } });
     case 'notifications/initialized':
     case 'notifications/cancelled':
       return null;
