@@ -33,7 +33,9 @@ export async function authenticate(db, header) {
   const token = m[1];
   const admin = await getSecret('ADMIN_API_KEY');
   if (admin && safeEqual(token, admin)) return { id: 'bootstrap-admin', name: 'bootstrap-admin', scope: 'admin', account: 'admin' };
-  const rows = db.prepare('SELECT id, name, scopes, key_hash FROM api_keys WHERE revoked_at IS NULL').all();
+  // Indexed prefix lookup (first 13 chars of the key) so scrypt only runs on candidates,
+  // instead of verifying against every stored key on each request.
+  const rows = db.prepare('SELECT id, name, scopes, key_hash FROM api_keys WHERE prefix = ? AND revoked_at IS NULL').all(token.slice(0, 13));
   const row = rows.find((r) => verifyCredential(token, r.key_hash));
   return row ? { id: row.id, name: row.name, scope: row.scopes, account: `key_${row.id}` } : null;
 }
