@@ -10,7 +10,7 @@ export function agentCard(mesh, baseUrl) {
     name: 'API SaaS Decision Engine',
     description: 'Financial-model agents for API SaaS: forecasting, risk, pricing, capacity and treasury, coordinated by a master agent.',
     url: `${baseUrl}/a2a`,
-    version: '0.1.0',
+    version: '0.2.0',
     capabilities: { streaming: false, pushNotifications: false },
     defaultInputModes: ['application/json', 'text/plain'],
     defaultOutputModes: ['application/json'],
